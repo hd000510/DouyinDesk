@@ -1,3 +1,4 @@
+import {douyinPost,currentVideoId,desktopRedirect} from './video-links.mjs'
 import {home,idFor} from './actions.mjs'
 import {moveComments,commentViewport,loadedReplies,expandNextReply,videoLinks,pageNotice} from './reading.mjs'
 
@@ -10,54 +11,7 @@ const forbidden=/违反社区规范|消息.{0,8}未发送|消息.{0,8}发送失�
 const relationText=/互关后才能(?:发送|私信|继续)|互相关注后(?:才可|才能|可以)|仅互关.{0,10}(?:发送|私信)|成为互关好友后/
 const privacyText=/对方关闭了?私信|对方的?隐私设置.{0,15}(?:无法|不能)|对方不接收.{0,10}私信|对方设置了?私信权限/
 
-const shareLink=/https?:\/\/[^\s<>"'《》、，。；（）【】,;]+/giu
-
-function normalizeVideoLink(raw){
- let url
- try{url=new URL(raw)}catch{throw Error('链接格式不正确')}
- if(url.username||url.password||url.port||!['www.douyin.com','v.douyin.com','douyin.com'].includes(url.hostname))
-  throw Error('不是抖音视频链接')
- if(url.hostname==='v.douyin.com'){
-  if(!/^\/[A-Za-z0-9_-]+\/?$/.test(url.pathname))throw Error('抖音短链接不完整')
-  return {url:'https://v.douyin.com'+url.pathname.replace(/\/?$/,'/')}
- }
- const post=douyinPost(home+url.pathname+url.search)
- if(!post)throw Error('链接没有指向单条抖音视频或图文')
- const {id,kind}=post
- if(/^\/jingxuan\/?$/.test(url.pathname))return {id,url:home+'/jingxuan?modal_id='+id}
- return {id,url:home+'/'+kind+'/'+id}
-}
-
-export function videoInput(value){
- const input=String(value??'').trim()
- const link=input.match(shareLink)?.[0]
- if(!link){
-  if(!input||input.length>80||input.includes('://'))throw Error('请输入关键词或抖音视频分享链接')
-  return {query:input}
- }
- return {url:normalizeVideoLink(link.replace(/[)\],.;!?]+$/g,'')).url}
-}
-
-export function videoLinkQueue(value){
- if(typeof value!=='string')throw Error('请粘贴一条或多条抖音视频链接')
- const bits=value.match(shareLink)||[]
- if(!bits.length)throw Error('没有识别到视频链接，请粘贴抖音复制的完整链接或分享文字')
- const seen=new Set()
- return bits.map((raw,index)=>{
-  const link=raw.replace(/[)\],.;!?]+$/g,'')
-  try{
-   const parsed=normalizeVideoLink(link)
-   const key=parsed.id?'video:'+parsed.id:parsed.url
-   if(seen.has(key))return {number:index+1,url:parsed.url,status:'duplicate',detail:'同一链接已在队列中'}
-   seen.add(key)
-   return {number:index+1,url:parsed.url,status:'queued'}
-  }catch(error){
-   let label
-   try{const parsed=new URL(link);label=parsed.hostname+parsed.pathname}catch{label='无法解析的链接'}
-   return {number:index+1,label:label.slice(0,140),status:'failed',detail:error.message}
-  }
- })
-}
+export {videoInput,videoLinkQueue,currentVideoId} from './video-links.mjs'
 
 export function keywordsFor(input){
  const unique=new Map()
@@ -86,30 +40,31 @@ export async function readAccount(page,monitor){
  await page.goto(home+'/user/self',navigation)
  await monitor()
  const heading=page.locator('h1:visible').first()
- await heading.waitFor({timeout:8000})
+ await heading.waitFor({timeout:8000}).catch(()=>{})
  await monitor()
+ if(!await heading.isVisible())throw Error('未找到个人主页，请先在抖音窗口完成登录，再核验账号')
+ const url=new URL(page.url())
+ if(url.origin!==home||!/^\/user\/[\w-]+\/?$/.test(url.pathname))throw Error('未打开自己的抖音主页，请确认登录状态')
  const publicId=await page.locator('body').innerText().then(text=>text.match(/抖音号[：:]\s*([a-zA-Z0-9_.-]+)/)?.[1])
- const id=idFor(page.url(),'user')||(publicId?'douyin:'+publicId:'')
+ const uid=idFor(page.url(),'user')
+ const id=uid||(publicId?'douyin:'+publicId:'')
  const name=textLimit(await heading.innerText(),100)
- if(!id||!name)throw Error('无法确认当前抖音账号，请在独立浏览器打开自己的主页')
- return {id,name}
+ if(!id||!name)throw Error('未能核实登录账号，请在抖音窗口确认自己的主页')
+ return {id,name,uid,publicId}
 }
 
-function douyinPost(raw){
- try{
-  const url=new URL(raw,home)
-  if(url.origin!==home||url.username||url.password)return null
-  const path=url.pathname.match(/^\/(video|note)\/(\d+)\/?$/)
-  if(path)return {id:path[2],kind:path[1]}
-  const modal=url.searchParams.get('modal_id')
-  const modalPage=/^\/(?:search(?:\/|$)|user(?:\/|$)|jingxuan(?:\/|$)|$)/
-  if(modalPage.test(url.pathname)&&/^\d+$/.test(modal||''))return {id:modal,kind:'video'}
- }catch{}
- return null
-}
-
-export function currentVideoId(raw){
- return douyinPost(raw)?.id||''
+export async function videoTabs(context){
+ const items=[]
+ for(const page of context.pages()){
+  const post=douyinPost(page.url())
+  if(!post||page.isClosed())continue
+  const meta=await page.evaluate(()=>({
+   visible:!document.hidden,
+   title:(document.querySelector('[data-e2e="video-desc"]')?.innerText||document.querySelector('h1')?.innerText||document.title||'').trim().slice(0,120)
+  })).catch(()=>null)
+  if(meta&&currentVideoId(page.url())===post.id)items.push({...post,...meta,page})
+ }
+ return items.sort((a,b)=>Number(b.visible)-Number(a.visible))
 }
 
 async function openCommentsPanel(page,monitor,id){
@@ -149,12 +104,65 @@ async function openCommentsPanel(page,monitor,id){
  await monitor()
 }
 
-export async function readVideo(page,entry,dm,monitor,{scroll=true,fullComments=false,includeReplies=false,onCount,onReplies,skipVideo}={}){
- await page.goto(entry.url,navigation)
- return readCurrentVideo(page,dm,monitor,{entryText:entry.text,scroll,openComments:true,fullComments,includeReplies,onCount,onReplies,skipVideo})
+// Scope each author/text pair to its own row. A nested reply or a hidden
+// player from the previous clip must never supply evidence for the parent.
+async function visibleComments(page){
+ return page.evaluate(()=>{
+  const rowSelector='[data-e2e="comment-item"],[data-role="top-level-comment"]'
+  const layer='[data-role="reply"],[data-e2e="comment-reply-item"],[data-e2e="comment-replies"],[data-role="comment-replies"],.replyContainer'
+  const all=[...document.querySelectorAll(rowSelector)]
+  if(!all.length)return null
+  const visible=el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden'
+  const rows=[]
+  for(const row of all){
+   if(!visible(row)||row.closest(layer)||row.parentElement?.closest(rowSelector))continue
+   const own=selector=>[...row.querySelectorAll(selector)].filter(el=>el.closest(rowSelector)===row&&!el.closest(layer)&&visible(el))
+   const links=own('a[href*="/user/"]')
+   const author=links.find(a=>a.innerText.trim())
+   if(!author)continue
+   const username=author.innerText.split(/\n/).map(x=>x.trim()).filter(x=>x&&x!=='作者').join(' ')
+   const info=own('.comment-item-info-wrap')[0]
+   const body=own('[data-role="comment-text"],[data-e2e="comment-text"],[data-e2e="comment-level-1"],[class*="comment-content" i],[class*="CommentContent"]')[0]||info?.nextElementSibling
+   let commentText
+   if(body&&body.closest(rowSelector)===row&&!body.closest(layer)&&!body.querySelector(rowSelector+','+layer)&&visible(body))commentText=body.innerText.trim()
+   else{
+    const clone=row.cloneNode(true)
+    for(const el of clone.querySelectorAll(rowSelector+','+layer+',button,script,style,[hidden],a[href*="/user/"],[role="button"],.comment-item-info-wrap'))el.remove()
+    commentText=clone.textContent.replace(/(?:分享\s*回复|展开\d*条?回复).*$/s,'').trim()
+   }
+   if(!username||!commentText)continue
+   const avatar=links.find(link=>link.href===author.href&&link.querySelector('img'))?.querySelector('img')?.currentSrc
+   const isAuthor=author.innerText.split(/\n/).includes('作者')||author.nextElementSibling?.innerText?.trim()==='作者'
+   rows.push({username,userHref:author.href,avatar,commentText,isAuthor})
+  }
+  return rows
+ })
 }
 
-export async function readCurrentVideo(page,dm,monitor,{entryText='',scroll=false,openComments=false,fullComments=false,includeReplies=false,onCount=()=>{},onReplies=()=>{},skipVideo=()=>false}={}){
+export async function readVideo(page,entry,dm,monitor,{scroll=true,fullComments=false,includeReplies=false,onCount,onReplies,onRows,skipVideo}={}){
+ let expectedId=currentVideoId(entry.url)
+ if(expectedId&&skipVideo?.(expectedId))return {id:expectedId,duplicate:true}
+ await page.goto(entry.url,navigation)
+ if(!expectedId&&!currentVideoId(page.url())&&!desktopRedirect(page.url())){
+  await monitor()
+  await page.waitForURL(url=>!!currentVideoId(url.href)||!!desktopRedirect(url.href),{
+   waitUntil:'domcontentloaded',timeout:6500
+  }).catch(()=>{})
+ }
+ await monitor()
+ const desktop=desktopRedirect(page.url())
+ if(desktop){
+  const id=currentVideoId(desktop)
+  if(expectedId&&expectedId!==id)throw Error('跳转后的作品与所选链接不一致')
+  if(skipVideo?.(id))return {id,duplicate:true}
+  expectedId=id
+  await page.goto(desktop,navigation)
+ }
+ if(!expectedId&&!currentVideoId(page.url()))throw Error('短链没有跳转到单条作品，可能已失效或指向主页、直播')
+ return readCurrentVideo(page,dm,monitor,{expectedId,entryText:entry.text,scroll,openComments:true,fullComments,includeReplies,onCount,onReplies,onRows,skipVideo})
+}
+
+export async function readCurrentVideo(page,dm,monitor,{expectedId='',entryText='',scroll=false,openComments=false,fullComments=false,includeReplies=false,onCount=()=>{},onReplies=()=>{},onRows,skipVideo=()=>false}={}){
  await monitor()
  const surface=page.locator('h1:visible,video:visible,[data-e2e="video-desc"]:visible,[data-e2e="feed-comment-icon"]:visible,[data-e2e="comment-list"]:visible').first()
  await surface.waitFor({timeout:8000}).catch(()=>{})
@@ -162,18 +170,12 @@ export async function readCurrentVideo(page,dm,monitor,{entryText='',scroll=fals
  const post=douyinPost(page.url())
  if(!post)throw Error('跳转后未打开到可识别的抖音视频或图文')
  const {id,kind}=post
+ if(expectedId&&expectedId!==id)throw Error('打开的作品与所选视频不一致，请重新选择')
  if(skipVideo(id))return {id,duplicate:true}
  if(openComments)await openCommentsPanel(page,monitor,id)
  const detail=await page.evaluate(()=>{
-  const visible=el=>el.getClientRects().length>0
-  const title=document.querySelector('h1')
-  const description=document.querySelector('[data-e2e="video-desc"]')
-  const scopes=document.querySelectorAll('[data-e2e="video-author"],[data-e2e="video-author-name"],[data-e2e="video-info"],[data-e2e="author-info"]')
-  const selector='a[href*="/user/"]'
-  const links=[...scopes].flatMap(scope=>[scope.closest(selector),...scope.querySelectorAll(selector)].filter(Boolean))
-  const link=links.find(el=>visible(el)&&el.innerText?.trim())
-  return {title:title?.innerText||document.title,description:description?.innerText,
-   author:link?{href:link.href,name:link.innerText.trim(),avatar:link.querySelector('img')?.currentSrc}:null}
+  const visible=selector=>[...document.querySelectorAll(selector)].find(el=>el.getClientRects().length)?.innerText
+  return {title:visible('[data-e2e="video-desc"]')||visible('h1')||document.title}
  })
  const renderedRows=page.locator('[data-e2e="comment-item"]:visible,[data-role="top-level-comment"]:visible')
  if(!await renderedRows.count())await dm.waitForComments(page,6000).catch(()=>{})
@@ -185,22 +187,29 @@ export async function readCurrentVideo(page,dm,monitor,{entryText='',scroll=fals
  }
  const collect=async()=>{
   assertCurrent()
-  const budget=fullComments?Number.MAX_SAFE_INTEGER:60
-  const rows=await dm.extractTopLevelComments(page,budget)
-  const size=comments.size
+  const budget=fullComments||!scroll?Number.MAX_SAFE_INTEGER:60
+  const explicit=await visibleComments(page)
+  const rows=explicit??await dm.extractTopLevelComments(page,budget)
+  assertCurrent()
+  const size=comments.size,added=[]
   for(const row of rows){
    const uid=idFor(row.userHref,'user')
    const text=textLimit(row.commentText,360)
    if(!uid||!row.username||!text)continue
-   comments.set(JSON.stringify([uid,text]),{uid,name:textLimit(row.username,100),text,isAuthor:row.isAuthor})
+   const key=JSON.stringify([uid,text])
+   if(comments.has(key))continue
+   const item={uid,name:textLimit(row.username,100),text,avatar:avatarUrl(row.avatar),isAuthor:row.isAuthor}
+   comments.set(key,item)
+   if(onRows)added.push(item)
    if(comments.size>=budget)break
   }
+  if(added.length)onRows(added,detail.title||entryText)
   if(comments.size!==size)onCount(comments.size)
   return comments.size>size
  }
  const collectReplies=async()=>{
   assertCurrent()
-  const before=replies.size
+  const before=replies.size,added=[]
   for(const row of await loadedReplies(page)){
    const uid=idFor(row.userHref,'user')
    const text=textLimit(row.text,360)
@@ -210,11 +219,13 @@ export async function readCurrentVideo(page,dm,monitor,{entryText='',scroll=fals
    const key=JSON.stringify([uid,text,row.threadKey])
    if(replies.has(key))continue
    replies.set(key,{uid,name,text,parentText,avatar:avatarUrl(row.avatar),role:'楼中楼回复'})
+   if(onRows)added.push(replies.get(key))
    perThread.set(row.threadKey,(perThread.get(row.threadKey)||0)+1)
   }
   for(const [key,item] of waitingReplies){
    if((perThread.get(item.threadKey)||0)>item.baseline)waitingReplies.delete(key)
   }
+  if(added.length)onRows(added,detail.title||entryText)
   if(replies.size!==before)onReplies(replies.size)
  }
  const readReplies=async()=>{
@@ -288,8 +299,6 @@ export async function readCurrentVideo(page,dm,monitor,{entryText='',scroll=fals
  }
  const title=textLimit(detail.title||entryText,180)
  const output=[]
- const authorId=idFor(detail.author?.href,'user')
- if(authorId)output.push({uid:authorId,name:textLimit(detail.author.name,100),avatar:avatarUrl(detail.author.avatar),role:'作者',id,title,text:textLimit(detail.description||title,360)})
  const avatars=await page.evaluate(()=>{
   const links=document.querySelectorAll('[data-e2e*="comment"] a[href*="/user/"],[data-role*="comment"] a[href*="/user/"],.comment-mainContent a[href*="/user/"]')
   return [...links].flatMap(link=>{
@@ -299,9 +308,12 @@ export async function readCurrentVideo(page,dm,monitor,{entryText='',scroll=fals
  })
  const pic=new Map(avatars.map(([href,url])=>[idFor(href,'user'),avatarUrl(url)]))
  for(const comment of comments.values()){
-  output.push({...comment,avatar:pic.get(comment.uid)||'',role:comment.isAuthor?'作者':'评论用户',id,title})
+  output.push({...comment,avatar:comment.avatar||pic.get(comment.uid)||'',role:comment.isAuthor?'作者评论':'一级评论',id,title})
  }
  for(const reply of replies.values())output.push({...reply,id,title})
+ assertCurrent()
+ await monitor()
+ assertCurrent()
  return {id,kind,title,output,read:comments.size,readState,replyRead:replies.size,missedReplies:new Set([...waitingReplies.values()].map(item=>item.threadKey)).size}
 }
 
@@ -318,10 +330,11 @@ export async function openProfile(page,person,monitor){
   const signature=[...document.querySelectorAll('[data-e2e="user-signature"],[data-e2e="user-bio"],[class*="signature" i],[class*="userDesc" i]')].find(usable)
   const avatar=[...document.querySelectorAll('[data-e2e="user-avatar"] img,img[data-e2e="user-avatar"],[class*="userAvatar" i] img')].find(usable)||
    [...(area?.querySelectorAll('img')||[])].find(im=>usable(im)&&im.alt?.trim()===el.innerText?.trim())
-  return {name:el.innerText.trim(),bio:signature?.innerText?.trim(),avatar:avatar?.currentSrc||avatar?.src}
+  const publicId=document.body.innerText.match(/抖音号[：:]\s*([a-zA-Z0-9_.-]+)/)?.[1]
+  return {name:el.innerText.trim(),publicId,bio:signature?.innerText?.trim(),avatar:avatar?.currentSrc||avatar?.src}
  })
  if(!profile.name)throw Error('无法确认目标资料')
- return {name:textLimit(profile.name,100),bio:textLimit(profile.bio,300),avatar:avatarUrl(profile.avatar)||person.avatar||''}
+ return {name:textLimit(profile.name,100),publicId:profile.publicId,bio:textLimit(profile.bio,300),avatar:avatarUrl(profile.avatar)||person.avatar||''}
 }
 
 export function relationState(text){
@@ -397,8 +410,12 @@ function messagePanel(page){
 export async function inspectLeadConversation(page,person){
  const {panel,heading,editor,containers}=messagePanel(page)
  const panels=await panel.count(),headings=await heading.count(),editors=await editor.count()
+ const peerId=headings===1?await heading.evaluate(el=>{
+  const link=el.closest('a[href*="/user/"]')||el.querySelector('a[href*="/user/"]')
+  return link?.href||''
+ }):''
  const peer=idFor(page.url(),'user')===person.uid&&panels===1&&headings===1&&
-  normalize(await heading.innerText())===normalize(person.name)
+  (!peerId||idFor(peerId,'user')===person.uid)&&normalize(await heading.innerText())===normalize(person.name)
  return {peer,panels,headings,editors,hasPanel:panels>0||await containers.count()>0}
 }
 
@@ -442,11 +459,19 @@ export async function sendLead(page,person,message,monitor,beforeSend){
   return {count:copies.length,failed}
  })
  if((await receipt()).count>0)return {status:'review',detail:'会话已有相同文案，请人工核对'}
- await editor.fill(message)
+ if((await editor.innerText()).replace(/\u200B/g,'').trim())return {status:'review',detail:'会话有未发送的草稿，已保留原文，请人工核对'}
+ await monitor()
+ if(!await peerOk())return {status:'review',detail:'输入前会话已切换，未提交消息'}
+ await editor.fill(message,{timeout:3500})
  await monitor()
  if(!await peerOk()||await editor.count()!==1||!(await editor.evaluate((el,text)=>
     el===document.activeElement&&el.innerText.replace(/\u200B/g,'').trim()===text,message)))
   return {status:'review',detail:'输入后的目标或文案发生变化'}
+ const blocked=await resultNotice()
+ if(blocked)return blocked
+ await monitor()
+ if(!await peerOk()||!await editor.evaluate((el,text)=>el===document.activeElement&&el.innerText.replace(/\u200B/g,'').trim()===text,message))
+  return {status:'review',detail:'发送前目标或文案已变更，未提交消息'}
  beforeSend()
  await editor.press('Enter',{timeout:4500})
  for(let i=0;i<16;i++){

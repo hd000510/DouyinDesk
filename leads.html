@@ -3,131 +3,215 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1">
- <title>拾言 · 抖音站长工作台</title>
+ <title>拾言 · 站长筛选</title>
+ <link rel="icon" type="image/svg+xml" href="/mark.svg">
  <link rel="stylesheet" href="/leads.css">
 </head>
 <body>
  <header class="top">
-  <div class="brand"><span class="brand-mark" aria-hidden="true">拾</span><strong>拾言</strong><small>抖音站长工作台</small></div>
-  <div class="tools account-tools">
-   <span id="account">账号未核验</span>
-   <button id="notify" hidden>开启系统提醒</button>
-   <button id="model-settings" type="button">模型设置</button>
-   <button id="open" type="button">打开调试浏览器</button>
+  <div class="wrap bar">
+   <div class="brand"><img src="/mark.svg" width="34" height="34" alt="">拾言</div>
+   <nav aria-label="工作台">
+    <button data-view="desk" aria-current="page"><i data-icon="scan"></i>站长筛选</button>
+    <button data-view="history"><i data-icon="clock"></i>联系记录<span class="counter" id="record-count" hidden></span></button>
+    <button data-view="excluded"><i data-icon="userX"></i>排除名单</button>
+   </nav>
+   <div class="account-actions line">
+    <button id="exit-demo" class="outline" hidden><i data-icon="exit"></i>退出演示</button>
+    <button id="model-settings" class="ghost" aria-label="筛选设置"><i data-icon="settings"></i><span>设置</span></button>
+    <span class="divider"></span>
+    <div class="account" id="account-area">
+     <button id="open" class="dark" aria-label="打开抖音"><i data-icon="music"></i><span id="account">打开抖音</span><i id="account-chevron" data-icon="down" hidden></i></button>
+     <div class="account-menu panel" id="account-menu" hidden>
+      <small id="account-status"></small>
+      <button id="show-browser"><i data-icon="external"></i>前往抖音窗口</button>
+      <button id="verify"><i data-icon="shield"></i>核验登录账号</button>
+     </div>
+    </div>
+   </div>
   </div>
  </header>
- <main class="layout">
-  <nav class="view-nav" aria-label="工作台视图">
-   <button type="button" data-view="candidates" aria-controls="view-candidates" aria-current="page">候选名单 <span id="nav-candidates">0</span></button>
-   <button type="button" data-view="reading" aria-controls="view-reading">读取任务 <span id="nav-reading">0</span></button>
-   <button type="button" data-view="followup" aria-controls="view-followup">跟进记录 <span id="nav-followup">0</span></button>
-   <button type="button" data-view="excluded" aria-controls="view-excluded">已排除 <span id="nav-excluded">0</span></button>
-  </nav>
-  <section class="status surface">
-   <div class="status-detail">
-    <strong id="status" role="status">正在连接本地工作台…</strong>
-    <div id="source"></div>
-    <div id="model-progress" class="model-progress" hidden>
-     <progress id="model-batches" max="1" value="0" aria-label="模型筛选进度"></progress>
-     <span id="model-progress-label"></span>
-    </div>
-    <p id="request-error" class="request-error" role="alert" hidden></p>
-   </div>
-   <div class="tools status-actions">
-    <button id="retry-analysis" hidden>重新筛选已读评论</button>
-    <button id="stop" hidden disabled>停止任务</button>
-   </div>
+ <main class="wrap">
+  <div class="banner demo-banner" id="demo-bar" hidden><i data-icon="play"></i><strong>离线演示</strong><span>仅使用示例数据，不会关注或私信真实账号</span></div>
+  <section id="pause" class="banner warning" role="alert" hidden>
+   <i data-icon="alert"></i><div class="grow"><strong>请在抖音窗口处理提示</strong><p id="signal"></p></div>
+   <button id="resume" class="primary">已处理，继续</button>
   </section>
-  <section id="pause" class="pause surface" aria-live="assertive" hidden>
-   <div><h2>等待你处理抖音提示</h2><p id="signal"></p><p id="opinion"></p></div>
-   <button id="resume" class="primary">我已处理，核对并继续</button>
-  </section>
-  <div class="views">
-   <section id="view-candidates" class="view candidates-view" aria-label="候选名单">
-    <div class="surface outbound">
-     <div class="message-field"><label for="message">固定首条私信</label><input id="message" maxlength="300" placeholder="输入发给勾选候选人的首条私信"></div>
-     <div class="tools outbound-actions"><span id="count">已选 0 人</span><button class="primary" id="send" disabled>关注并发私信</button></div>
-    </div>
-    <div class="candidate-grid">
-     <div class="surface candidate-list">
-      <div class="pane-head">
-       <div class="filters" aria-label="筛选候选名单">
-        <button type="button" data-level="all" aria-pressed="true">全部</button>
-        <button type="button" data-level="confirmed" aria-pressed="false">明确</button>
-        <button type="button" data-level="possible" aria-pressed="false">疑似</button>
-        <button type="button" data-level="selected" aria-pressed="false">已勾选</button>
-       </div>
-      </div>
-      <div id="candidate-scroll" class="pane-scroll">
-       <div id="results" class="results"></div>
-      </div>
-     </div>
-     <div class="surface candidate-detail">
-      <div class="pane-head detail-head">
-       <button type="button" id="back-to-candidates" class="back-button">返回候选</button>
-       <h2>候选详情</h2>
-      </div>
-      <div id="detail-scroll" class="pane-scroll"><div id="candidate-detail"></div></div>
-     </div>
-    </div>
-   </section>
-   <section id="view-reading" class="view reading-view" aria-label="读取任务" hidden>
-    <form id="search" class="surface pane-scroll search-form">
-     <label for="input">抖音视频或图文链接 <small>支持批量粘贴</small></label>
-     <textarea id="input" rows="5" required spellcheck="false" placeholder="粘贴视频、图文链接或分享文案，按顺序读取"></textarea>
-     <label for="commentScope">评论读取范围</label>
-     <select id="commentScope">
-      <option value="all">读完一级评论和楼中楼</option>
-      <option value="loaded">仅当前已加载的评论</option>
-     </select>
-     <details class="examples" id="examples-panel">
-      <summary>识别例子 <small>可选</small></summary>
-      <textarea id="examples" aria-label="识别例子" rows="3" maxlength="1800" placeholder="正例：我自己的站今天上线自助充值&#10;反例：有没有稳定的站推荐"></textarea>
-     </details>
-     <div class="tools form-actions"><button class="primary" type="submit">启动链接队列</button><button id="current" type="button">读取当前视频</button></div>
-    </form>
-    <section class="surface queue-pane" id="link-queue-section" aria-label="作品链接队列">
-     <div class="pane-head tools between">
-      <h2>作品链接队列 <small id="link-queue-summary"></small></h2>
-      <button id="resume-links" hidden>继续链接队列</button>
-     </div>
-     <div class="pane-scroll"><p id="link-empty" class="empty pane-content">暂无待处理链接</p><ol class="link-queue" id="link-queue"></ol></div>
-    </section>
-   </section>
-   <section id="view-followup" class="view surface queue-pane followup" aria-label="跟进记录" hidden>
-    <div class="pane-head followup-head">
-     <div class="tools between">
-      <div class="followup-filter"><label for="followup-status">跟进状态</label><select id="followup-status">
-       <option value="all">全部记录</option>
-       <option value="unsent">未提交私信</option>
-       <option value="waiting">等待回关</option>
-       <option value="review">待人工核对</option>
-       <option value="sent">已发送</option>
-      </select></div>
-      <button id="return" disabled>检查回关并补发</button>
-     </div>
-     <p id="queue-summary" class="queue-summary" hidden></p>
-     <div id="retry-controls" class="tools retry-controls" hidden>
-      <label><input id="retry-select-all" type="checkbox"> 勾选全部未提交私信</label>
-      <button id="retry-batch" disabled>批量重发首条私信</button>
-     </div>
-    </div>
-    <div class="pane-scroll pane-content" id="followup-scroll"><div id="queue"></div></div>
-   </section>
-   <section id="view-excluded" class="view surface queue-pane" aria-label="已排除" hidden>
-    <div class="pane-head"><h2 id="excluded-summary">已排除 · 0</h2></div>
-    <div class="pane-scroll pane-content"><p class="empty" id="excluded-empty">暂无已排除的账号</p><ul id="excluded-list" class="excluded-list"></ul></div>
-   </section>
+  <div class="banner" id="activity" role="status" hidden>
+   <i id="activity-icon"></i><div class="grow"><span id="status"></span><progress id="progress" max="1" aria-label="任务进度" hidden></progress></div>
+   <button id="resume-links" class="outline" hidden>继续读取</button>
+   <button id="retry-analysis" class="outline" hidden>重新筛选</button>
+   <button id="view-records" class="text-btn" hidden>查看记录<i data-icon="right"></i></button>
+   <button id="stop" class="outline danger" hidden>停止任务</button>
+   <button id="dismiss" class="icon-btn" aria-label="关闭提示" hidden><i data-icon="x"></i></button>
   </div>
+  <div id="request-error" class="banner error" role="alert" hidden><i data-icon="alert"></i><span id="error-copy" class="grow"></span><button class="icon-btn" id="clear-error" aria-label="关闭错误"><i data-icon="x"></i></button></div>
+  <section id="desk" class="workspace" aria-label="筛选工作台">
+   <aside class="sidebar">
+    <form id="search" class="panel block">
+     <div class="between">
+      <h2><i data-icon="video"></i>视频来源</h2>
+      <button id="source-details" class="text-btn" type="button" hidden>读取详情<i data-icon="right"></i></button>
+     </div>
+     <div class="segment" id="mode" aria-label="选择视频来源">
+      <button type="button" data-mode="links" aria-pressed="true"><i data-icon="link"></i>粘贴链接</button>
+      <button type="button" data-mode="current" aria-pressed="false"><i data-icon="monitor"></i>当前视频</button>
+     </div>
+     <div class="field" id="link-box">
+      <textarea id="input" rows="4" aria-label="抖音视频链接" spellcheck="false" placeholder="粘贴多条抖音链接或整段分享文案"></textarea>
+      <div class="between field-foot">
+       <button id="paste" class="text-btn" type="button"><i data-icon="clipboard"></i>从剪贴板粘贴</button>
+       <button type="button" id="link-count" class="text-btn" title="查看识别结果" aria-haspopup="dialog" hidden></button>
+       <button type="button" id="clear" class="icon-btn" aria-label="清空链接" hidden><i data-icon="x"></i></button>
+      </div>
+     </div>
+     <div class="tab-box field" id="tab-box" hidden>
+      <div class="between"><span>抖音窗口</span><button type="button" id="refresh-tabs" class="text-btn"><i data-icon="refresh"></i>刷新</button></div>
+      <div id="tab-list"></div>
+     </div>
+     <div id="demo-videos" class="field" hidden></div>
+     <label class="option" for="commentScope">评论范围
+      <span class="select-wrap"><select id="commentScope">
+       <option value="all">全部评论及回复</option>
+       <option value="loaded">仅已加载的评论及回复</option>
+      </select><i data-icon="down"></i></span>
+     </label>
+     <label class="option" for="method">筛选方式
+      <span class="select-wrap"><select id="method">
+       <option value="local">本地规则</option>
+       <option value="ai">AI 识别</option>
+      </select><i data-icon="down"></i></span>
+     </label>
+     <label id="append-option" class="line" hidden><input id="append" type="checkbox"><span id="append-label">保留已读作品</span></label>
+     <button class="primary start" id="start" type="submit"><i data-icon="scan"></i><span id="start-label">开始筛选</span></button>
+    </form>
+    <section class="panel block composer">
+     <div class="between"><h2><i data-icon="message"></i><label for="message">首条私信</label></h2>
+      <button id="sample" class="text-btn">使用示例</button>
+     </div>
+     <div class="field">
+      <textarea id="message" rows="3" spellcheck="false" maxlength="300" placeholder="填写发送给已选站长的消息…"></textarea>
+      <div class="between field-foot"><button id="nickname" class="text-btn"><i data-icon="plus"></i>插入昵称</button><span id="length">0 / 300</span></div>
+     </div>
+     <div class="preview" id="preview" hidden><span>预览</span><p id="preview-text"></p></div>
+    </section>
+   </aside>
+   <section class="panel candidates">
+    <div class="result-head between">
+     <h1>候选站长<span class="counter" id="total">0</span></h1>
+     <div class="line source-tools"><button class="text-btn" id="review-comments" hidden>查阅评论</button><button class="text-btn" id="source-summary" hidden><span id="source"></span><i data-icon="right"></i></button></div>
+    </div>
+    <div class="toolbar between" id="toolbar" hidden>
+     <div class="filters line" aria-label="筛选名单">
+      <button data-filter="all" aria-pressed="true">全部</button>
+      <button data-filter="confirmed" aria-pressed="false">明确 <span></span></button>
+      <button data-filter="possible" aria-pressed="false">疑似 <span></span></button>
+      <button data-filter="clue" aria-pressed="false" hidden>其他线索 <span></span></button>
+      <button data-filter="selected" aria-pressed="false">已选 <span></span></button>
+     </div>
+     <div class="line searches">
+      <label class="filter-source" id="filter-source"><i data-icon="filter"></i><span id="video-caption">全部作品</span><select id="video-filter" aria-label="按视频筛选"></select></label>
+      <label class="find"><i data-icon="search"></i><input type="search" id="query" aria-label="搜索昵称或评论" placeholder="昵称或评论"></label>
+     </div>
+    </div>
+    <div class="result-scroll" id="result-scroll">
+     <section class="empty" id="welcome">
+      <img class="illustration" src="/discover.svg" width="268" height="184" alt="">
+      <h2 id="empty-title">等待筛选</h2>
+      <p id="empty-text">添加视频，从评论和回复中找到中转站站长</p>
+      <button id="demo" class="outline"><i data-icon="play"></i>体验演示</button>
+     </section>
+     <section class="loading" id="reading" hidden>
+      <div class="between"><h2><i class="spin" data-icon="loader"></i>正在筛选</h2><small id="read-summary"></small></div>
+      <ol id="link-queue" class="link-queue"></ol>
+      <section id="live" hidden><h3>初步线索</h3><div id="live-samples"></div></section>
+     </section>
+     <div id="results" hidden></div>
+    </div>
+    <footer class="send-bar">
+     <div class="line selection">
+      <label class="line"><input id="select-all" type="checkbox" disabled><span>全选</span></label><span class="divider"></span>
+      <button id="selected-summary" class="text-btn" disabled>已选 <b id="count">0</b> 人</button>
+      <button id="clear-selection" class="text-btn" hidden>清空</button>
+     </div>
+     <span id="sender" hidden></span>
+     <button class="primary" id="send" disabled><i data-icon="send"></i><span id="send-label">关注并私信</span></button>
+    </footer>
+   </section>
+  </section>
+  <section id="history" class="panel archive" aria-label="联系记录" hidden>
+   <div class="between archive-head"><h1>联系记录</h1>
+    <div class="line"><button id="watch-stop" class="outline danger" hidden>停止后台检查</button><button id="return" class="outline" hidden><i data-icon="refresh"></i>检查回关并补发</button></div>
+   </div>
+   <div class="between archive-tools">
+    <div class="line filters" id="history-filters"></div>
+    <label class="find"><i data-icon="search"></i><input type="search" id="history-search" aria-label="搜索联系记录" placeholder="昵称或私信"></label>
+   </div>
+   <div class="between retry" id="retry-controls" hidden><label class="line"><input id="retry-select-all" type="checkbox">全选未提交</label><button id="retry-batch" class="outline">重试私信</button></div>
+   <div id="queue" class="archive-list"></div>
+  </section>
+  <section id="excluded" class="panel archive" aria-label="排除名单" hidden>
+   <div class="between archive-head"><h1>排除名单<span class="counter" id="excluded-count"></span></h1><label class="find"><i data-icon="search"></i><input type="search" id="excluded-search" aria-label="搜索排除名单" placeholder="搜索昵称"></label></div>
+   <div id="excluded-list" class="archive-list"></div>
+  </section>
  </main>
- <dialog id="settings" class="surface config" aria-labelledby="settings-title">
-  <form method="dialog">
-   <div class="tools between"><h2 id="settings-title">智能体模型设置</h2><button>关闭</button></div>
-   <label for="endpoint">接口地址</label><input id="endpoint" value="https://api.deepseek.com/chat/completions">
-   <label for="model">模型名</label><input id="model" value="deepseek-chat">
-   <label for="key">API Key <small>仅本次页面使用</small></label><input id="key" type="password" autocomplete="off">
+ <dialog id="link-preview" aria-labelledby="link-preview-title">
+  <div class="between"><h2 id="link-preview-title">链接识别结果</h2><button class="icon-btn" data-close aria-label="关闭"><i data-icon="x"></i></button></div>
+  <div class="filters line" id="link-tabs" aria-label="链接分类">
+   <button data-link-filter="all">全部</button>
+   <button data-link-filter="queued">有效</button>
+   <button data-link-filter="duplicate">重复</button>
+   <button data-link-filter="failed">需核对</button>
+  </div>
+  <ol class="link-queue" id="parsed-items"></ol>
+  <p class="hint" id="link-info"></p>
+  <div class="between link-footer">
+   <div class="line" id="link-pages"><button class="outline" id="prev-link">上一页</button><small id="link-page"></small><button class="outline" id="next-link">下一页</button></div>
+   <button class="primary" id="clean-links"></button>
+  </div>
+ </dialog>
+ <dialog id="settings" aria-labelledby="settings-title">
+  <form id="settings-form">
+   <div class="between"><h2 id="settings-title">筛选设置</h2><button type="button" class="icon-btn" data-close aria-label="关闭"><i data-icon="x"></i></button></div>
+   <label class="control">筛选方式<select id="settings-method"><option value="local">本地规则</option><option value="ai">AI 识别</option></select></label>
+   <div id="local-settings" class="hint">根据本人评论中的开站、计费、供货等线索筛选。数据仅在本机分析。</div>
+   <div id="ai-settings" hidden>
+    <p class="hint">将作品标题、评论和相关回复发送给下方模型。不发送账号标识和私信。</p>
+    <label class="control">接口地址<input type="url" id="endpoint" value="https://api.deepseek.com/chat/completions" autocomplete="off"></label>
+    <label class="control">模型名称<input id="model" value="deepseek-chat" autocomplete="off"></label>
+    <label class="control">API Key <small>仅本页有效</small><input id="key" type="password" autocomplete="off"></label>
+    <label class="control">识别示例 <small>选填</small><textarea id="examples" rows="3" maxlength="1800" placeholder="正例：我自己的站刚上线自助充值&#10;反例：有没有稳定的站推荐"></textarea></label>
+    <p id="settings-error" role="alert"></p>
+   </div>
+   <div class="between dialog-foot"><button type="button" id="notify" class="text-btn" hidden>开启暂停提醒</button><button type="submit" class="primary">保存设置</button></div>
   </form>
  </dialog>
- <script src="/leads-ui.js"></script>
+ <dialog id="details" aria-labelledby="detail-title">
+  <div class="between"><h2 id="detail-title">读取详情</h2><button class="icon-btn" data-close aria-label="关闭"><i data-icon="x"></i></button></div>
+  <p id="details-summary" class="hint"></p>
+  <ol id="details-list" class="link-queue"></ol>
+  <p id="model-summary" class="hint" hidden></p>
+  <label class="control" id="analysis-range" hidden>重新筛选范围<select id="analysis-video"></select></label>
+  <div class="dialog-foot line"><button id="reanalyze" class="primary">重新筛选已读评论</button></div>
+ </dialog>
+ <dialog id="comments" aria-labelledby="comments-title">
+  <div class="between"><h2 id="comments-title">已读评论</h2><button class="icon-btn" data-close aria-label="关闭"><i data-icon="x"></i></button></div>
+  <div class="line comments-tools">
+   <label class="find"><i data-icon="search"></i><input type="search" id="comment-keyword" aria-label="搜索已读评论" placeholder="搜索昵称或评论原文"></label>
+   <select id="comment-video" aria-label="筛选作品"></select>
+  </div>
+  <div class="line comment-shortcuts" id="shortcuts"><button class="text-btn" data-term="中转">中转</button><button class="text-btn" data-term="自建">自建</button><button class="text-btn" data-term="号池">号池</button><button class="text-btn" data-term="试用">试用</button><button class="text-btn" data-term="倍率">倍率</button></div>
+  <div id="comment-rows"></div>
+  <div class="between comment-foot"><small id="comment-total"></small><div class="line"><button class="outline" id="prev-page">上一页</button><button class="outline" id="next-page">下一页</button></div></div>
+ </dialog>
+ <dialog id="confirm" aria-labelledby="confirm-title">
+  <div class="between"><h2 id="confirm-title"></h2><button class="icon-btn" data-close aria-label="关闭"><i data-icon="x"></i></button></div>
+  <p class="hint" id="confirm-text"></p>
+  <div id="confirm-list"></div>
+  <label class="line auto-check" id="auto-check" hidden><input type="checkbox" id="watch">每 15 分钟检查并补发，直到关闭抖音窗口</label>
+  <div class="dialog-foot line"><button class="outline" data-close>取消</button><button class="primary" id="confirm-action">确认</button></div>
+ </dialog>
+ <aside id="toast" role="status" hidden><span></span><button class="text-btn" id="undo" hidden>撤销</button></aside>
+ <script type="module" src="/leads-ui.js"></script>
 </body>
 </html>

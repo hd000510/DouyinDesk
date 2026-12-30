@@ -1,4 +1,10 @@
 {
+  "private": true,
+  "scripts": {
+    "start": "node --no-warnings server.mjs",
+    "test": "node --no-warnings --test --test-timeout=30000 test/*.test.mjs",
+    "test:classic": "node --no-warnings verify.mjs"
+  },
   "dependencies": {
     "@tesseract.js-data/chi_sim": "1.0.0",
     "playwright": "^1.62.1",

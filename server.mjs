@@ -1,3 +1,4 @@
+import {demoRoute} from './demo-desk.mjs'
 import {LeadDesk} from './lead-desk.mjs'
 import {decodePicture} from './picture.mjs'
 import http from 'node:http'
@@ -33,7 +34,9 @@ function sample(){
  people:[person('c','木木','我试了降低温度，这次的风味好很多。','温度')]}]}
 }
 const load=async()=>mod??=await loadModules()
-const leadDesk=new LeadDesk({load,file:path.join(runtime,'single-account-leads.json'),legacyFile:file})
+const leadDesk=new LeadDesk(process.env.DESK_TEST
+ ?{load:async()=>{throw Error('测试模式不连接真实账号')}}
+ :{load,file:path.join(runtime,'single-account-leads.json'),legacyFile:file})
 const check=()=>{if(stopped)throw Error('已停止后续操作')}
 async function run(list){
  const active=scan.demo?null:await load()
@@ -82,11 +85,12 @@ async function diagnose(error,assist){
  catch(e){if(!stopped)statusAdvice={label:'状态识别未完成',reason:e.message}}
 }
 async function api(route,b){
+ if(route.startsWith('leads/demo/'))return demoRoute(route.slice('leads/demo/'.length),b)
  if(route.startsWith('leads/')){
-  if(busy&&route!=='leads/state')throw Error('旧版工作台有任务正在执行')
+  if(busy&&route!=='leads/state'&&route!=='leads/stop')throw Error('旧版工作台有任务正在执行')
   return leadDesk.route(route.slice(6),b)
  }
- if(leadDesk.task&&route!=='state')throw Error('单账号工作台有任务正在处理')
+ if((leadDesk.task||leadDesk.watch)&&route!=='state'&&route!=='stop')throw Error('单账号工作台有任务正在处理')
  if(route==='state')return {version:2.1,scan,status,statusAdvice,logs,busy,history:Object.fromEntries(Object.entries(history()).filter(([k])=>k.startsWith(scan?.account.id+':')).map(([k,v])=>[k,v.s]))}
  if(route==='stop'){if(!busy)return {};stopped=true;aiTask?.abort();log('正在停止，已触发的操作仍会核验');return {}}
  if(busy)throw Error('有任务正在执行')
@@ -169,6 +173,10 @@ async function api(route,b){
  }
  finally{finish()}
 }
+const staticRoutes=Object.fromEntries([
+ 'leads-ui.js','candidates-ui.js','records-ui.js','desk-ui.js','video-links.mjs',
+ 'leads.css','mark.svg','discover.svg','ui.js','style.css'
+].map(asset=>['/'+asset,asset]))
 const server=http.createServer(async(req,res)=>{
  const send=(status,body,type='application/json')=>{
   res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; img-src 'self' blob: https://*.douyinpic.com https://*.douyinstatic.com https://*.byteimg.com https://*.pstatp.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
@@ -177,12 +185,12 @@ const server=http.createServer(async(req,res)=>{
  if('http://'+req.headers.host!==origin)return send(403,{})
  const routes={
   '/':process.env.DESK_TEST?'index.html':'leads.html',
-  '/leads':'leads.html','/classic':'index.html','/leads-ui.js':'leads-ui.js','/leads.css':'leads.css',
-  '/ui.js':'ui.js','/style.css':'style.css'
+  '/leads':'leads.html','/classic':'index.html',
+  ...staticRoutes
  }
  const asset=Object.hasOwn(routes,req.url)?routes[req.url]:null
  if(req.method==='GET'&&asset){
-  const type=asset.endsWith('.html')?'text/html':asset.endsWith('.css')?'text/css':'text/javascript'
+  const type=asset.endsWith('.svg')?'image/svg+xml':asset.endsWith('.html')?'text/html':asset.endsWith('.css')?'text/css':'text/javascript'
   return send(200,readFileSync(new URL(asset,import.meta.url)),type)
  }
  if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json'||req.headers['x-desk']!=='1')return send(403,{})
@@ -197,6 +205,9 @@ server.on('error',e=>{if(e.code==='EADDRINUSE')console.error('端口已占用，
 server.listen(process.env.DESK_TEST?0:17963,'127.0.0.1',()=>{
  origin='http://127.0.0.1:'+server.address().port
  console.log(origin)
- if(!process.env.DESK_TEST&&!process.env.DESK_NO_OPEN)spawn('rundll32.exe',['url.dll,FileProtocolHandler',origin],{windowsHide:true,stdio:'ignore'})
+ if(!process.env.DESK_TEST&&!process.env.DESK_NO_OPEN){
+  const [command,...args]=process.platform==='win32'?['rundll32.exe','url.dll,FileProtocolHandler']:process.platform==='darwin'?['open']:['xdg-open']
+  spawn(command,[...args,origin],{windowsHide:true,stdio:'ignore'}).on('error',()=>console.log('请在浏览器打开 '+origin))
+ }
 })
 process.on('SIGINT',async()=>{stopped=true;leadDesk.stop();await mod?.mcp.closeBrowser().catch(()=>{});process.exit()})

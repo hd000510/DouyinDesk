@@ -159,7 +159,7 @@ export function commentViewport(page,direction){
  },direction)
 }
 const replyList='.comment-mainContent,[data-e2e="comment-list"],[data-role="comment-list"]'
-const replyItem='[data-e2e="comment-item"],[data-role="reply"],[data-e2e="comment-reply-item"]'
+const replyItem='[data-role="top-level-comment"],[data-e2e="comment-item"],[data-role="reply"],[data-e2e="comment-reply-item"]'
 const replyLayer='.replyContainer,[data-role="comment-replies"],[data-e2e="comment-replies"]'
 const expandLabel=/^(?:展开|查看)(?:全部|更多)?\s*\d*\s*(?:条)?(?:更多)?回复$|^(?:展开|查看)更多$/
 
@@ -202,7 +202,7 @@ export async function expandNextReply(page,attempted,monitor,assertCurrent,obser
    if(!row||button.matches(':disabled,[aria-disabled="true"]')||!hit||!button.contains(hit))continue
    const info=[...row.querySelectorAll('.comment-item-info-wrap')].find(el=>el.closest(rowSelector)===row)
    const author=info?.querySelector('a[href*="/user/"]')?.href||row.querySelector('a[href*="/user/"]')?.href||''
-   const quote=info?.nextElementSibling?.innerText?.trim()||''
+   const quote=(row.querySelector('[data-role="comment-text"],[data-e2e="comment-text"],[class*="comment-content" i]')||info?.nextElementSibling)?.innerText?.trim()||''
    const label=button.innerText.trim()
    const position=row.parentElement?.getAttribute('data-index')||''
    const size=row.querySelectorAll('.replyContainer [data-e2e="comment-item"],[data-role="reply"]').length

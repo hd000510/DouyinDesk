@@ -26,7 +26,10 @@ function ensurePackages(){
     required.every(f=>fs.existsSync(path.join(runtime,'node_modules',f))))return
  fs.copyFileSync(path.join(here,'package.json'),path.join(runtime,'package.json'))
  fs.copyFileSync(lock,installed)
- execFileSync('cmd.exe',['/d','/c','npm.cmd ci --ignore-scripts --no-audit --no-fund'],{cwd:runtime,stdio:'inherit',windowsHide:true})
+ const options={cwd:runtime,stdio:'inherit',windowsHide:true}
+ const args=['ci','--ignore-scripts','--no-audit','--no-fund']
+ if(process.platform==='win32')execFileSync('cmd.exe',['/d','/c','npm.cmd '+args.join(' ')],options)
+ else execFileSync('npm',args,options)
 }
 
 export async function loadModules(){
@@ -59,6 +62,11 @@ export async function loadModules(){
  ensurePackages()
  fs.writeFileSync(path.join(runtime,'package.json'),JSON.stringify({...JSON.parse(fs.readFileSync(path.join(runtime,'package.json'))),type:'module'}))
  const use=name=>import(pathToFileURL(path.join(runtime,name)).href)
+ if(!process.env.CHROME_PATH&&process.platform!=='win32'){
+  const paths=['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge','/usr/bin/google-chrome','/usr/bin/chromium']
+  const installed=paths.find(file=>fs.existsSync(file))
+  if(installed)process.env.CHROME_PATH=installed
+ }
  const dm=await use('douyin-page.mjs')
  process.env.DOUYIN_MCP_CHROME_PATH=dm.discoverBrowserExecutable()
  process.env.DOUYIN_MCP_RUNTIME_DIR=path.join(runtime,'local')
