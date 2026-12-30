@@ -1,0 +1,7 @@
+.local/
+node_modules/
+runtime/
+chrome-profile/
+.env*
+*.log
+*.zip

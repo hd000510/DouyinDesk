@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>拾言 2.1 · 抖音互动工作台</title>
+<link rel="stylesheet" href="/style.css"></head><body><header><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#7458ed"/><path d="M10 11h20v12a5 5 0 0 1-5 5h-6l-6 5v-5h-3z" fill="#fff"/><path d="M15 16v5m5-7v10m5-8v5" stroke="#7153eb" stroke-width="2.6" stroke-linecap="round"/></svg>拾言<small>抖音互动工作台</small><em>2.1</em></div><nav><button id="demo">离线演示</button><button id="login" class="main">打开抖音登录</button></nav></header>
+<main><aside><section><h2 id="searchHeading">搜索条件</h2><label class="field" for="query">视频关键词</label><input id="query" value="GPT API 中转" maxlength="80"><label class="field" for="terms">评论关键词</label><input id="terms" value="找上游，API 供货，渠道合作，批量接入，稳定供应" maxlength="150"><p>用逗号分隔关键词。启用 AI 后，可识别表达同样采购意向的说法。</p>
+<button id="reviewKeywords" type="button" disabled>AI 确认关键词</button>
+<div id="keywordSuggestion" hidden><p id="keywordReason"></p><p id="keywordValues"></p><button id="applyKeywords" type="button">使用建议关键词</button></div>
+<label class="field" for="limit">最多查看视频数</label><select id="limit"><option>1</option><option selected>3</option><option>5</option><option>10</option></select>
+<details class="pace" id="timing"><summary>读取间隔 <span id="paceLabel"></span></summary>
+<label class="field" for="videoMin">搜索、打开视频前</label><div class="range"><input type="number" id="videoMin" min="5" max="120" value="8"><span>至</span><input type="number" id="videoMax" min="5" max="120" value="14" aria-label="视频最长等待"><span>秒</span></div>
+<label class="field" for="scrollMin">翻动评论前</label><div class="range"><input type="number" id="scrollMin" min="3" max="90" value="4"><span>至</span><input type="number" id="scrollMax" min="3" max="90" value="8" aria-label="翻动最长等待"><span>秒</span></div>
+<label class="field" for="rounds">每个视频最多翻几次</label><select id="rounds"><option>0</option><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select>
+<p>每次在范围内随机等待。设为 0 次时仅读取已加载的评论，最多读取 80 条一级评论。</p></details>
+<button id="scan" class="wide">仅搜索并预览</button>
+<div class="runset"><h3 id="autoHeading">搜索后自动执行</h3><div class="flex"><label class="choice"><input type="checkbox" id="autoComment">评论</label><label class="choice"><input type="checkbox" id="autoFollow">关注</label><label class="choice"><input type="checkbox" id="autoDm">私信</label></div>
+<p>评论发在匹配视频下。关注、私信面向评论命中者。仅向已同意联系的人发送私信。</p>
+<button id="direct" class="main wide" disabled>搜索并直接执行</button><p id="directNote">使用固定模板，无需二次确认。</p></div></section>
+<details id="aiSettings" open><summary>AI 识别设置</summary>
+<label class="choice"><input id="aiEnabled" type="checkbox" checked>搜索时使用 AI 匹配</label>
+<label class="field" for="endpoint">完整接口地址</label><input id="endpoint" value="https://api.deepseek.com/chat/completions" maxlength="500" autocomplete="off">
+<label class="field" for="model">模型名</label><input id="model" value="deepseek-flash" maxlength="120" autocomplete="off">
+<label class="field" for="key">API Key</label><input id="key" type="password" autocomplete="off">
+<label class="field" for="goal">业务目标</label><textarea id="goal" maxlength="300" rows="3">我经营源头 AI API 中转站，主营 GPT API，正在寻找已有下游客户或业务场景、希望对接稳定上游的渠道商、分销商和转售方。</textarea>
+<p>搜索时使用视频标题、简介和评论文字。状态诊断在本机截图并做 OCR，只向模型提交识别出的界面提示词。密钥仅在当前页面使用。</p>
+<button id="inspectStatus" type="button" disabled>识别抖音状态</button></details>
+<details><summary>本次运行记录</summary><div id="logs"></div></details>
+</aside><div><section id="templates"><div class="title"><h2>固定文案</h2><small id="persist">文字自动保存在本机浏览器</small></div>
+<div class="tpl"><div><label for="commentText">公开评论<small id="commentCount"></small></label><textarea rows="2" id="commentText" maxlength="120" placeholder="可填写文字，也可以只选图片…"></textarea>
+<div class="picBar"><input type="file" id="photo" accept="image/jpeg,image/png,image/webp" hidden><img id="thumb" alt="评论配图预览" hidden><button type="button" id="choosePhoto">添加图片</button><span id="fileInfo">JPG / PNG / WebP · ≤ 5 MB</span><button type="button" id="removePhoto" hidden>移除</button></div></div>
+<div><label for="dmText">私信内容<small id="dmCount"></small></label><textarea rows="2" id="dmText" maxlength="300" placeholder="填写要单独发送给对方的话…"></textarea></div></div>
+<p class="sub">图片仅用于公开评论，默认每条共用一张。刷新后请重新选图。</p></section>
+<div class="title"><h1>互动预览</h1><div class="flex"><span id="account"></span><span id="mode" class="badge">未连接</span></div></div>
+<div id="counter" class="hint"></div><div id="status" role="status"></div><div id="statusAdvice" class="hint" aria-live="polite" hidden></div><div id="list"></div>
+<p id="notice">仅用于本人或获授权账号在平台允许的范围内互动。请勿发送未经同意的营销消息。页面核验无法保证他人可见。</p></div></main>
+<footer><div class="foot"><strong id="counts"></strong><span id="activity"></span><button class="right" id="stop" disabled>停止任务</button><button class="main" id="preview" disabled>直接执行所选项</button></div></footer>
+
+<script src="ui.js"></script></body></html>
